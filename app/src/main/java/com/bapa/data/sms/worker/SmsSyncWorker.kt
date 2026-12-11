@@ -23,7 +23,7 @@ import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-private val scanMutex = Mutex()
+private val scanMutex = com.bapa.core.backup.BackupStore.maintenance
 
 class SmsSyncWorker(context: Context, params: WorkerParameters): CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = scanMutex.withLock { withContext(Dispatchers.IO) {

@@ -206,6 +206,7 @@ private fun BapaApp() {
                             Text("Your finances. Your records. Your control.", color = MaterialTheme.colorScheme.primary)
                         }
                         "Settings" -> {
+                            com.bapa.core.backup.BackupPanel(database, busy, { action -> run(action) }, { refresh() }, { notice = it })
                             var bank by remember { mutableStateOf("GTBANK") }
                             var mask by remember { mutableStateOf("") }
                             var name by remember { mutableStateOf("") }
