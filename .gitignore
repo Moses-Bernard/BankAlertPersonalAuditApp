@@ -71,3 +71,15 @@ replay_pid*
 Thumbs.db
 .DS_Store
 
+
+# BAPA repository hygiene and financial privacy
+*-backup-*/
+*-backups-*/
+*.backup
+*.bak
+*.orig
+*.tmp
+*-runtime-log.txt
+bapa-runtime-log.txt
+*.bapa
+*.bapa.tmp
