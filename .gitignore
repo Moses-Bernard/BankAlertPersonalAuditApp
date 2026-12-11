@@ -1,0 +1,73 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Gradle and Android build outputs
+.gradle/
+**/build/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+out/
+
+# Local environment
+local.properties
+.idea/
+*.iml
+.vscode/
+
+# Application packages
+*.apk
+*.aab
+*.ap_
+
+# Signing keys and credentials
+*.jks
+*.keystore
+*.pem
+*.p12
+keystore.properties
+key.properties
+secrets.properties
+.env
+.env.*
+!.env.example
+
+# BAPA implementation backups
+_backups/
+backups/
+*.zip
+
+# Databases and financial records
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# Logs and diagnostic reports
+*.log
+gradle-warning-report.txt
+hs_err_pid*
+replay_pid*
+
+# Operating system files
+Thumbs.db
+.DS_Store
+
