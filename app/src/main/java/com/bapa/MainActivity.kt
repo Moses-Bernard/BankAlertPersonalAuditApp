@@ -51,6 +51,7 @@ import java.math.BigDecimal
 class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
+        com.bapa.core.backup.BackupReminder.schedule(this)
         com.bapa.core.notification.NotificationDrain.schedule(this)
         SmsSyncScheduler.schedule(this)
         if (AutomationSettings(this).enabled("sync")) SmsSyncScheduler.enqueue(this)
@@ -79,6 +80,11 @@ private fun BapaApp() {
         onDispose { automation.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var theme by remember { mutableStateOf(prefs.getString("theme", "System") ?: "System") }
+    DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "theme") theme = prefs.getString("theme","System") ?: "System" }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val dark = theme == "Dark" || (theme == "System" && isSystemInDarkTheme())
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFF75D5C5)) else lightColorScheme(primary = Color(0xFF126F68), secondary = Color(0xFF102B3A), background = Color(0xFFF5F8FA), surface = Color.White, surfaceVariant = Color(0xFFE4EFEE))) {
         val scope = rememberCoroutineScope()
@@ -300,7 +306,7 @@ private fun BapaApp() {
                             Box { OutlinedButton(onClick = { categoryMenu = true }) { Text(label(budgetCategory)) }; DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) { ExpenseCategory.values().forEach { c -> DropdownMenuItem(text = { Text(label(c.name)) }, onClick = { budgetCategory = c.name; categoryMenu = false }) } } }
                             OutlinedTextField(budgetAmount, { budgetAmount = it }, label = { Text("Monthly budget (NGN)") })
                             OutlinedButton(enabled = !busy && account != null, onClick = { run { val c = ExpenseCategory.valueOf(budgetCategory.trim().uppercase()); prefs.edit().putLong(key(c), amount(budgetAmount)).apply(); refresh(); notice = "Budget saved." } }) { Text("Save budget") }
-                            expenses?.let { e -> Text("Inflows: ${money(e.totalInflowsKobo)}"); Text("Outflows: ${money(e.totalOutflowsKobo)}"); Text("Classified consumption: ${money(e.consumptionKobo)}"); Text("Net cash flow: ${money(e.totalInflowsKobo - e.totalOutflowsKobo)}"); Text("Transfers and withdrawals are not necessarily consumption."); e.categoryTotals.entries.sortedByDescending { it.value }.forEach { (c,v) -> Text("${label(c.name)}: ${money(v)}"); if (e.totalOutflowsKobo > 0) LinearProgressIndicator(progress = (v.toDouble() / e.totalOutflowsKobo).coerceIn(0.0, 1.0).toFloat(), modifier = Modifier.fillMaxWidth()) }; e.budgets.forEach { Text("${it.category}: ${money(it.spentKobo)} / ${money(it.limitKobo)}${if (it.exceeded) " — exceeded" else ""}") }; e.recurringCandidates.forEach { Text("Possible recurring: ${it.description} • ${money(it.amountKobo)} • ${it.occurrences} occurrences") }; e.insights.forEach { Text(it) } }
+                            expenses?.let { e -> Text("Inflows: ${money(e.totalInflowsKobo)}"); Text("Outflows: ${money(e.totalOutflowsKobo)}"); Text("Classified consumption: ${money(e.consumptionKobo)}"); Text("Net cash flow: ${money(e.totalInflowsKobo - e.totalOutflowsKobo)}"); Text("Transfers and withdrawals are not necessarily consumption."); e.categoryTotals.entries.sortedByDescending { it.value }.forEach { (c,v) -> Text("${label(c.name)}: ${money(v)}"); if (e.totalOutflowsKobo > 0) LinearProgressIndicator(progress = { (v.toDouble() / e.totalOutflowsKobo).coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth()) }; e.budgets.forEach { Text("${it.category}: ${money(it.spentKobo)} / ${money(it.limitKobo)}${if (it.exceeded) " — exceeded" else ""}") }; e.recurringCandidates.forEach { Text("Possible recurring: ${it.description} • ${money(it.amountKobo)} • ${it.occurrences} occurrences") }; e.insights.forEach { Text(it) } }
                         }
                     }
                 }

@@ -24,6 +24,7 @@ fun BackupPanel(db: BapaDatabase, busy: Boolean, run: (suspend () -> Unit) -> Un
     var repeat by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<JSONObject?>(null) }
     var last by remember { mutableStateOf(prefs.getLong("last",0)) }
+    var interval by remember { mutableStateOf(prefs.getInt("interval",7)) }
     var pending by remember { mutableStateOf(false) }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         pending = false
@@ -32,7 +33,7 @@ fun BackupPanel(db: BapaDatabase, busy: Boolean, run: (suspend () -> Unit) -> Un
         else run {
             try {
                 withContext(Dispatchers.IO) {
-                    val plain = BackupStore.snapshot(db)
+                    val plain = BackupStore.snapshot(db,context)
                     val encrypted = try { BackupCrypto.encrypt(plain,secret) } finally { plain.fill(0) }
                     context.contentResolver.openOutputStream(uri,"wt")!!.use { it.write(encrypted) }
                     // Verify the provider returned the complete ciphertext before recording success.
@@ -60,13 +61,17 @@ fun BackupPanel(db: BapaDatabase, busy: Boolean, run: (suspend () -> Unit) -> Un
     Text("Backup & Restore", style = MaterialTheme.typography.titleLarge)
     Text("Keep a separate encrypted copy. Forgotten passwords cannot be recovered. Restore replaces existing financial records; create a fresh backup first.")
     Text(if(last == 0L) "No verified backup yet" else "Last verified backup: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(last))}")
-    if(last == 0L || System.currentTimeMillis()-last >= 7L*86400000L) Text("Backup due: keep a recent copy outside this device.")
+    if(interval > 0 && (last == 0L || System.currentTimeMillis()-last >= interval*86400000L)) Text("Backup due: keep a recent copy outside this device.")
+    Text("Backup reminder interval")
+    listOf(0,1,3,7,14,30).forEach { days ->
+        Row { RadioButton(selected=interval==days,enabled=!busy && !pending,onClick={ interval=days; prefs.edit().putInt("interval",days).apply(); BackupReminder.schedule(context) }); Text(if(days==0) "Disabled" else "Every $days day(s)") }
+    }
     OutlinedTextField(password,{password=it},label={Text("Backup password (12+ characters)")},visualTransformation=PasswordVisualTransformation(),singleLine=true,enabled=!busy && !pending)
     OutlinedTextField(repeat,{repeat=it},label={Text("Confirm password for new backup")},visualTransformation=PasswordVisualTransformation(),singleLine=true,enabled=!busy && !pending)
     Button(enabled=!busy && !pending && password.length in 12..256 && password==repeat,onClick={pending=true; create.launch("BAPA-${System.currentTimeMillis()}.bapa")}) { Text("Create encrypted backup") }
     OutlinedButton(enabled=!busy && !pending && password.length in 12..256,onClick={pending=true; open.launch(arrayOf("*/*"))}) { Text("Preview restore") }
     preview?.let { root ->
-        AlertDialog(onDismissRequest={preview=null},title={Text("Replace financial records?")},text={Column { Text(BackupStore.preview(root)); Text("This replaces all current financial records. SMS automation will be paused. Device preferences and budgets are not restored.") }},confirmButton={TextButton(enabled=!busy,onClick={preview=null; run { BackupStore.restore(context,db,root); refresh(); notice("Financial records restored. Reauthorize SMS automation in Settings.") }}) { Text("Replace records") }},dismissButton={TextButton(onClick={preview=null}) { Text("Cancel") }})
+        AlertDialog(onDismissRequest={preview=null},title={Text("Replace financial records?")},text={Column { Text(BackupStore.preview(root)); Text("This replaces all current financial records. SMS automation will be paused. Theme and budgets are restored if present; older backups clear existing budgets. Settings are applied after the financial database commits.") }},confirmButton={TextButton(enabled=!busy,onClick={preview=null; run { BackupStore.restore(context,db,root); interval=prefs.getInt("interval",7); BackupReminder.schedule(context); refresh(); notice("Financial records restored. Reauthorize SMS automation in Settings.") }}) { Text("Replace records") }},dismissButton={TextButton(onClick={preview=null}) { Text("Cancel") }})
     }
 }
 private fun readBackup(context: android.content.Context, uri: Uri): ByteArray {

@@ -23,7 +23,7 @@ object BackupStore {
         Table("audit_history", listOf(Col("findingId", false, false), Col("accountId", false, false), Col("type", false, false), Col("explanation", false, false), Col("differenceKobo", true, true), Col("status", false, false), Col("updatedAt", true, false), Col("proof", false, true))),
         Table("audit_history_events", listOf(Col("eventId", false, false), Col("findingId", false, false), Col("status", false, false), Col("occurredAt", true, false)))
     )
-    suspend fun snapshot(db: BapaDatabase): ByteArray = db.withTransaction {
+    suspend fun snapshot(db: BapaDatabase, context: Context? = null): ByteArray = db.withTransaction {
         val root = JSONObject().put("schema",6).put("createdAt",System.currentTimeMillis())
         val sql = db.openHelper.writableDatabase
         for (table in tables) {
@@ -37,6 +37,7 @@ object BackupStore {
             }
             root.put(table.name,rows)
         }
+        if (context != null) root.put("settings", BackupSettings.export(context, root))
         root.toString().toByteArray(Charsets.UTF_8)
     }
     fun validate(bytes: ByteArray): JSONObject {
@@ -53,11 +54,14 @@ object BackupStore {
                 }
             }
         }
+        BackupValidation.check(root)
+        BackupSettings.validate(root)
         return root
     }
     fun preview(root: JSONObject): String = tables.joinToString("\n") { "${it.name}: ${root.getJSONArray(it.name).length()}" }
     suspend fun restore(context: Context, db: BapaDatabase, root: JSONObject) = maintenance.withLock {
         withContext(Dispatchers.IO) {
+            validate(root.toString().toByteArray(Charsets.UTF_8))
             // Pause before any replacement. A failed restore deliberately leaves consent off.
             check(AutomationSettings(context).prefs.edit().putBoolean("consent",false).remove("checkpoint").remove("historyStart").commit())
             SmsSyncScheduler.pause(context)
@@ -80,6 +84,7 @@ object BackupStore {
                     "SELECT 1 FROM audit_history_events e WHERE NOT EXISTS (SELECT 1 FROM audit_history h WHERE h.findingId=e.findingId)"
                 )) sql.query(query).use { check(!it.moveToFirst()) { "Backup contains invalid references." } }
             }
+            BackupSettings.apply(context, root)
         }
     }
 }
