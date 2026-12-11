@@ -51,7 +51,7 @@ fun BackupPanel(db: BapaDatabase, busy: Boolean, run: (suspend () -> Unit) -> Un
         else run {
             try {
                 preview = withContext(Dispatchers.IO) {
-                    val plain = BackupCrypto.decrypt(readBackup(context,uri),secret)
+                    val plain = try { BackupCrypto.decrypt(readBackup(context,uri),secret) } catch (e: javax.crypto.AEADBadTagException) { throw IllegalArgumentException("Incorrect backup password or damaged backup.") }
                     try { BackupStore.validate(plain) } finally { plain.fill(0) }
                 }
             } finally { secret.fill(' ') }
@@ -71,7 +71,7 @@ fun BackupPanel(db: BapaDatabase, busy: Boolean, run: (suspend () -> Unit) -> Un
     Button(enabled=!busy && !pending && password.length in 12..256 && password==repeat,onClick={pending=true; create.launch("BAPA-${System.currentTimeMillis()}.bapa")}) { Text("Create encrypted backup") }
     OutlinedButton(enabled=!busy && !pending && password.length in 12..256,onClick={pending=true; open.launch(arrayOf("*/*"))}) { Text("Preview restore") }
     preview?.let { root ->
-        AlertDialog(onDismissRequest={preview=null},title={Text("Replace financial records?")},text={Column { Text(BackupStore.preview(root)); Text("This replaces all current financial records. SMS automation will be paused. Theme and budgets are restored if present; older backups clear existing budgets. Settings are applied after the financial database commits.") }},confirmButton={TextButton(enabled=!busy,onClick={preview=null; run { BackupStore.restore(context,db,root); interval=prefs.getInt("interval",7); BackupReminder.schedule(context); refresh(); notice("Financial records restored. Reauthorize SMS automation in Settings.") }}) { Text("Replace records") }},dismissButton={TextButton(onClick={preview=null}) { Text("Cancel") }})
+        AlertDialog(onDismissRequest={preview=null},title={Text("Replace financial records?")},text={Column { Text(BackupStore.preview(root)); Text("This replaces all current financial records. SMS automation will be paused. Theme and budgets are restored if present; older backups retain budgets for matching account IDs. Interrupted settings restoration is retried when BAPA opens.") }},confirmButton={TextButton(enabled=!busy,onClick={preview=null; run { try { BackupStore.restore(context,db,root) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { notice("Restore incomplete or rejected. Reopen BAPA to recover any pending settings before continuing."); return@run }; interval=prefs.getInt("interval",7); BackupReminder.schedule(context); refresh(); notice("Financial records restored. Reauthorize SMS automation in Settings.") }}) { Text("Replace records") }},dismissButton={TextButton(onClick={preview=null}) { Text("Cancel") }})
     }
 }
 private fun readBackup(context: android.content.Context, uri: Uri): ByteArray {

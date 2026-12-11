@@ -91,7 +91,7 @@ private fun BapaApp() {
         var db by remember { mutableStateOf<com.bapa.core.database.BapaDatabase?>(null) }
         var error by remember { mutableStateOf("") }
         LaunchedEffect(Unit) {
-            try { db = withContext(Dispatchers.IO) { DatabaseProvider.getDatabase(context.applicationContext).also { it.openHelper.writableDatabase } } }
+            try { db = withContext(Dispatchers.IO) { DatabaseProvider.getDatabase(context.applicationContext).also { it.openHelper.writableDatabase; com.bapa.core.backup.BackupStore.recover(context,it); com.bapa.core.backup.BackupReminder.schedule(context) } } }
             catch (e: Exception) { error = "Database initialization failed (${e.javaClass.simpleName}). Existing data has not been reset." }
         }
         val database = db

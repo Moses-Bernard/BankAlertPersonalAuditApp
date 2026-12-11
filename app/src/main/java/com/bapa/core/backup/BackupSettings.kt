@@ -27,7 +27,9 @@ internal object BackupSettings {
         val b = s.getJSONObject("budgets")
         b.keys().forEach { k -> require(validKey(k,ids) && (b.get(k) is Int || b.get(k) is Long) && b.getLong(k)>0) { "Invalid budget" } }
     }
-    // Preferences are separate from Room: a failed preference write cannot roll back a committed database.
+    // Resolve legacy settings before the database replacement, retaining only matching account budgets.
+    fun resolved(context: Context, root: JSONObject): JSONObject = root.optJSONObject("settings") ?: export(context, root)
+
     fun apply(context: Context, root: JSONObject) {
         val prefs = context.getSharedPreferences("bapa_ui",0)
         val edit = prefs.edit()

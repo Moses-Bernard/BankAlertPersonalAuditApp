@@ -59,12 +59,30 @@ object BackupStore {
         return root
     }
     fun preview(root: JSONObject): String = tables.joinToString("\n") { "${it.name}: ${root.getJSONArray(it.name).length()}" }
+    // Reserved outbox channel: notification drain ignores unknown channels.
+    private const val SETTINGS_PENDING = "__restore_settings_v1"
+    private suspend fun finishSettings(context: Context, db: BapaDatabase) {
+        val pending = db.withTransaction {
+            db.openHelper.writableDatabase.query("SELECT token FROM notification_outbox WHERE channel='__restore_settings_v1'").use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        } ?: return
+        BackupSettings.apply(context, JSONObject().put("settings", JSONObject(pending)))
+        db.withTransaction {
+            db.openHelper.writableDatabase.execSQL("DELETE FROM notification_outbox WHERE channel=? AND token=?", arrayOf(SETTINGS_PENDING,pending))
+        }
+    }
+    suspend fun recover(context: Context, db: BapaDatabase) = maintenance.withLock {
+        withContext(Dispatchers.IO) { finishSettings(context,db) }
+    }
     suspend fun restore(context: Context, db: BapaDatabase, root: JSONObject) = maintenance.withLock {
         withContext(Dispatchers.IO) {
+            finishSettings(context,db)
             validate(root.toString().toByteArray(Charsets.UTF_8))
             // Pause before any replacement. A failed restore deliberately leaves consent off.
             check(AutomationSettings(context).prefs.edit().putBoolean("consent",false).remove("checkpoint").remove("historyStart").commit())
             SmsSyncScheduler.pause(context)
+            val settings = BackupSettings.resolved(context,root)
             db.withTransaction {
                 val sql = db.openHelper.writableDatabase
                 sql.execSQL("DELETE FROM notification_outbox")
@@ -83,8 +101,9 @@ object BackupStore {
                     "SELECT 1 FROM audit_history h WHERE NOT EXISTS (SELECT 1 FROM bank_accounts a WHERE a.accountId=h.accountId)",
                     "SELECT 1 FROM audit_history_events e WHERE NOT EXISTS (SELECT 1 FROM audit_history h WHERE h.findingId=e.findingId)"
                 )) sql.query(query).use { check(!it.moveToFirst()) { "Backup contains invalid references." } }
+                sql.execSQL("INSERT INTO notification_outbox(channel,token) VALUES (?,?)", arrayOf(SETTINGS_PENDING,settings.toString()))
             }
-            BackupSettings.apply(context, root)
+            finishSettings(context,db)
         }
     }
 }

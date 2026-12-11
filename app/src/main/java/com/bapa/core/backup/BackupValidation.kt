@@ -23,6 +23,17 @@ internal object BackupValidation {
             TransactionDirection.valueOf(it.getString(3)); TransactionType.valueOf(it.getString(4)); TransactionSource.valueOf(it.getString(12)); flag(it,14)
             if (!it.isNull(15)) require(it.getString(15) != it.getString(0) && txAccounts[it.getString(15)] == it.getString(1)) { "Invalid reversal reference" }
         }
+        val reversals = rows(root,"transactions").filter { !it.isNull(15) }.associate { it.getString(0) to it.getString(15) }
+        val checked = mutableSetOf<String>()
+        for (start in reversals.keys) {
+            val path = mutableSetOf<String>()
+            var node: String? = start
+            while (node != null && node !in checked) {
+                require(path.add(node)) { "Cyclic reversal reference" }
+                node = reversals[node]
+            }
+            checked.addAll(path)
+        }
         rows(root,"sms_evidence").forEach {
             require(it.getString(4) in setOf("READY","REVIEW","IMPORTED")); BalanceKind.valueOf(it.getString(7))
             if (!it.isNull(5)) require(it.getString(5) in transactions)
